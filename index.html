@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Photon Messenger Lite</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #74b9ff 0%, #0984e3 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 400px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        .header {
+            background: #0984e3;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .login-form {
+            padding: 30px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        .input:focus {
+            border-color: #0984e3;
+            outline: none;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px;
+            background: #0984e3;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .btn:hover {
+            background: #0770c4;
+        }
+
+        .chat-interface {
+            display: none;
+            flex-direction: column;
+            height: 80vh;
+            max-height: 600px;
+        }
+
+        .chat-header {
+            padding: 15px;
+            background: #0984e3;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .messages {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            background: #f8f9fa;
+        }
+
+        .message {
+            max-width: 80%;
+            margin-bottom: 10px;
+            padding: 10px 15px;
+            border-radius: 15px;
+            font-size: 14px;
+        }
+
+        .message.own {
+            background: #0984e3;
+            color: white;
+            margin-left: auto;
+            border-bottom-right-radius: 5px;
+        }
+
+        .message.other {
+            background: white;
+            border: 1px solid #ddd;
+            border-bottom-left-radius: 5px;
+        }
+
+        .input-area {
+            padding: 15px;
+            border-top: 1px solid #ddd;
+            background: white;
+            display: flex;
+            gap: 10px;
+        }
+
+        .message-input {
+            flex: 1;
+            padding: 10px 15px;
+            border: 2px solid #ddd;
+            border-radius: 20px;
+            outline: none;
+        }
+
+        .send-btn {
+            background: #0984e3;
+            color: white;
+            border: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .user-count {
+            background: rgba(255,255,255,0.2);
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+        }
+
+        .version {
+            text-align: center;
+            color: #666;
+            font-size: 12px;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Логин -->
+        <div id="loginScreen">
+            <div class="header">
+                <h2>Photon Lite</h2>
+                <p>Быстрый и простой мессенджер</p>
+            </div>
+            <div class="login-form">
+                <div class="input-group">
+                    <input type="text" id="usernameInput" class="input" placeholder="Ваше имя" maxlength="15">
+                </div>
+                <button onclick="login()" class="btn">Войти в чат</button>
+                <div class="version">Light Version • GitHub Pages</div>
+            </div>
+        </div>
+
+        <!-- Чат -->
+        <div id="chatScreen" class="chat-interface">
+            <div class="chat-header">
+                <div>💬 Общий чат</div>
+                <div class="user-count" id="userCount">1 online</div>
+            </div>
+            <div class="messages" id="messagesContainer">
+                <div style="text-align: center; color: #666; padding: 20px;">
+                    Добро пожаловать в чат!
+                </div>
+            </div>
+            <div class="input-area">
+                <input type="text" id="messageInput" class="message-input" placeholder="Сообщение...">
+                <button onclick="sendMessage()" class="send-btn">➤</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Замени на свой Replit URL
+        const SERVER_URL = 'https://your-project.your-username.repl.co';
+        
+        let socket = null;
+        let currentUser = null;
+        let userCount = 1;
+
+        async function login() {
+            const username = document.getElementById('usernameInput').value.trim();
+            
+            if (!username) {
+                alert('Введите имя');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${SERVER_URL}/api/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ username: username })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentUser = data.user;
+                    showChat();
+                    connectSocket();
+                }
+            } catch (error) {
+                console.error('Ошибка:', error);
+                alert('Не удалось подключиться к серверу');
+            }
+        }
+
+        function showChat() {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('chatScreen').style.display = 'flex';
+        }
+
+        function connectSocket() {
+            socket = io(SERVER_URL);
+            
+            socket.on('connect', () => {
+                console.log('Connected');
+                socket.emit('user_online', { user_id: currentUser.id });
+                joinGeneralChat();
+            });
+
+            socket.on('new_message', (message) => {
+                addMessage(message);
+            });
+
+            socket.on('user_online', (data) => {
+                userCount++;
+                updateUserCount();
+            });
+
+            socket.on('user_offline', (data) => {
+                userCount--;
+                updateUserCount();
+            });
+        }
+
+        function joinGeneralChat() {
+            // В легкой версии только общий чат
+            socket.emit('join_chat', { chat_id: getGeneralChatId() });
+        }
+
+        function getGeneralChatId() {
+            // ID общего чата (можно хардкодить или получать с сервера)
+            return 'general';
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            
+            if (text) {
+                socket.emit('send_message', {
+                    chat_id: getGeneralChatId(),
+                    user_id: currentUser.id,
+                    text: text
+                });
+                input.value = '';
+            }
+        }
+
+        function addMessage(message) {
+            const container = document.getElementById('messagesContainer');
+            const messageDiv = document.createElement('div');
+            
+            const isOwn = message.user_id === currentUser.id;
+            messageDiv.className = `message ${isOwn ? 'own' : 'other'}`;
+            
+            if (!isOwn) {
+                messageDiv.innerHTML = `<strong>${message.user?.username}:</strong> `;
+            }
+            
+            messageDiv.innerHTML += message.text;
+            container.appendChild(messageDiv);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function updateUserCount() {
+            document.getElementById('userCount').textContent = `${userCount} online`;
+        }
+
+        // Отправка по Enter
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
